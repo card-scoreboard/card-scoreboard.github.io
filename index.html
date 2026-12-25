@@ -43,6 +43,7 @@ button,.box,input{background:var(--glass)}.on{background:var(--sel)}.main{backgr
 .joker svg{height:94vh;height:94dvh;max-width:96vw}
 .suit{font-size:1.25em;color:#111}.suit.red{color:#c8102e}
 .del{color:var(--bad);border-color:var(--bad)}
+.rules{margin:0 0 16px;padding-left:20px}.rules li{margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -189,7 +190,7 @@ async function refreshLast(){
 }
 
 /* ---------- The games on offer. Add new ones here. ---------- */
-const GAMES={solo:{name:'Solo',about:'Solo Whist, 4 players',icon:'♠'}};
+const GAMES={solo:{name:'Solo',about:'Solo Whist, 4 players',icon:'♠',rules:['Four players get 13 cards each. The last card dealt is turned up to show trumps.','Take turns to bid on how many tricks you’ll win, or that you’ll lose them all. The highest bid plays against the rest.','Make your bid and you score points. Fail and you lose them, and your opponents share them.','First to the target score wins.'],more:'Once you start, the Calls tab explains every bid and its points.'}};
 
 /* ---------- Solo: rules and scoring ---------- */
 const CALLS={
@@ -278,6 +279,10 @@ const box=(on,inner)=>`<div class="box ${on?'on':''}">${inner}</div>`;
 function pickView(){
  return `<div class="card"><h1>What game do you want to play?</h1><div class="g" style="grid-template-columns:minmax(0,1fr)">${Object.keys(GAMES).map(k=>btn('game',k,`<span class="suit" style="font-size:32px" aria-hidden="true">${GAMES[k].icon}\uFE0E</span><span>${esc(GAMES[k].name)}<small>${esc(GAMES[k].about)}</small></span>`,'game')).join('')}</div>
  ${last?`<p class="l">Carry on with your last game</p>${btn('open',last.code||'',`${esc((GAMES[last.state.game]||{}).name||'Game')}<small>${last.state.names.map((n,i)=>esc(n||'Seat '+(i+1))).join(', ')}</small>`)}<div class="gap">${btn('dellast','',mayDelete(last.state,last.code)?'Delete this game':'Remove this game','del')}</div>`:''}</div>`;
+}
+function rulesView(){
+ const g=GAMES[ui.game];
+ return `<div class="card"><h1>How ${esc(g.name)} works</h1><ul class="rules">${g.rules.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><p class="note">${esc(g.more)}</p><div class="mt">${btn('setup','','Carry on to '+esc(g.name),'main')}</div></div>`;
 }
 function setupView(){
  const u=ui.setup;
@@ -412,8 +417,8 @@ function gameView(){
 }
 function render(){
  const el=document.activeElement,d=el&&el.dataset||{},caret=el&&el.selectionStart;
- $('top').innerHTML=S||ui.page==='setup'?`${btn('leave','','‹ All games')}<span>${S?`${esc(GAMES[S.game].name)}${mySeat()>=0?', '+nm(mySeat()):!all()&&!keeper()||all()&&ui.watch?', watching':''}`:''}</span>`:'';
- $('app').innerHTML=S?gameView():ui.page==='setup'?setupView():pickView();
+ $('top').innerHTML=S||ui.page!=='pick'?`${btn('leave','','‹ All games')}<span>${S?`${esc(GAMES[S.game].name)}${mySeat()>=0?', '+nm(mySeat()):!all()&&!keeper()||all()&&ui.watch?', watching':''}`:''}</span>`:'';
+ $('app').innerHTML=S?gameView():ui.page==='setup'?setupView():ui.page==='rules'?rulesView():pickView();
  const f=d.a?`[data-a="${d.a}"][data-v="${d.v}"]`:d.in?`[data-in="${d.in}"]${d.i?`[data-i="${d.i}"]`:''}`:null,n=f&&document.querySelector(f);
  if(n){n.focus({preventScroll:true});if(d.in&&n.setSelectionRange)n.setSelectionRange(caret,caret)}
 }
@@ -422,7 +427,8 @@ function render(){
 const togglePlayer=(k,v)=>{const p=+v;k.players=k.players.includes(p)?k.players.filter(x=>x!==p):[...k.players,p].slice(k.call==='prop'?-2:-1)};
 const setCall=(k,v)=>{k.call=v;if(v!=='prop')k.players=k.players.slice(-1)};
 const act={
- game:()=>{ui.page='setup';ui.setup={mode:'one',names:['','','',''],target:20,first:0}},
+ game:v=>{ui.page='rules';ui.game=v},
+ setup:()=>{ui.page='setup';ui.setup={mode:'one',names:['','','',''],target:20,first:0}},
  open:v=>v?openGame(v):openLocal(),
  leave:()=>leave(),
  dellast:()=>remove(last.state,last.code),delgame:()=>remove(S,code),
