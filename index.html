@@ -64,7 +64,7 @@ button,.box,input{background:var(--glass)}.on{background:var(--sel)}.main{backgr
 "use strict";
 /* ---------- Shared: saving the game and keeping phones in step ---------- */
 /* The web address of google-script.gs once deployed. Empty: only "One person" works. */
-let SCRIPT='';
+let SCRIPT='https://script.google.com/macros/s/AKfycby8pgUe96YejIT-XNVbASB8c9fxokfKycF3ThmFzRiYuT_Cyc6uHmY_aYZ5iWCm-yVEEg/exec';
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let me=store.get('device');
 if(!me){me=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');store.set('device',me)}
