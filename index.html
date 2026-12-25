@@ -45,6 +45,7 @@ button,.box,input,select{background-color:var(--glass)}option{color:#111;backgro
 .del{color:var(--bad);border-color:var(--bad)}
 .rules{margin:0 0 16px;padding-left:20px}.rules li{margin-bottom:8px}
 .rounds th:first-child,.rounds td:first-child{width:28%}.rounds td{vertical-align:top}.crounds th:first-child,.crounds td:first-child{width:18%}.wide td:first-child{width:75%}.count{display:grid;grid-template-columns:minmax(0,1fr) 46px 52px 46px 56px;gap:4px;align-items:center;margin-bottom:6px}.count input{text-align:center;padding:4px;font-size:18px}.count button{padding:4px;font-size:20px}.count b{text-align:right;font-weight:400}button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
+.ranks{grid-template-columns:repeat(7,minmax(0,1fr))}
 </style>
 </head>
 <body>
@@ -196,7 +197,8 @@ async function refreshLast(){
 const GAMES={solo:{name:'Solo',about:'Solo Whist, 4 players',icon:'♠',rules:['Four players get 13 cards each. The last card dealt is turned up to show trumps.','Take turns to bid on how many tricks you’ll win, or that you’ll lose them all. The highest bid plays against the rest.','Make your bid and you score points. Fail and you lose them, and your opponents share them.','First to the target score wins.'],more:'Once you start, the Calls tab explains every bid and its points.'},
 whist:{name:'Contract Whist',about:'Also called Nomination Whist or Oh Hell, up to 5 players',icon:'♥',red:1,rules:['Round one is 10 cards each, then 9, 8 and so on down to 2. Play three rounds of 2, then climb back up to 10.','Trumps change every round: hearts, clubs, diamonds, spades, then repeat.','Before each round, call how many tricks you’ll win. The calls can’t add up to the number of tricks there are.','Score 1 point per trick, plus 10 if you win exactly what you called. The highest score after 19 rounds wins.'],more:'Once you start, the Rules tab has more detail and lists every round.'},
 canasta:{name:'Canasta',about:'2 to 6 players or teams',icon:'♦',red:1,rules:['Collect matching cards and lay them down in sets of three or more. Jokers and twos are wild.','Seven or more of the same card is a canasta, which earns a big bonus.','You need a canasta before you can go out, which ends the round.','Score for what you laid down, and lose points for cards left in your hand. The first to the target score wins.'],more:'Playing in teams? Enter each team as one player. Once you start, the Points tab lists what everything is worth.'},
-shanghai:{name:'Shanghai',about:'A rummy game for 2 to 6 players',icon:'♣',rules:['Each round tells you which sets and runs to collect and lay down.','Twos are wild. Use two packs with no jokers.','The round ends when someone gets rid of all their cards. They score 0.','Everyone else scores the cards left in their hand. The lowest total after the last round wins.'],more:'Once you start, the Rules tab lists every round and what each card costs.'}};
+shanghai:{name:'Shanghai',about:'A rummy game for 2 to 6 players',icon:'♣',rules:['Each round tells you which sets and runs to collect and lay down.','Twos are wild. Use two packs with no jokers.','The round ends when someone gets rid of all their cards. They score 0.','Everyone else scores the cards left in their hand. The lowest total after the last round wins.'],more:'Once you start, the Rules tab lists every round and what each card costs.'},
+hearts:{name:'Hearts',about:'4 players, or 3 with Black Maria',icon:'♥',red:1,rules:['Four players get 13 cards each, and pass 3 of them on before play starts.','Win as few points as you can. Each heart is 1 point and the queen of spades is 13.','Or try to win them all, which is called shooting the moon. You score 0 and everyone else gets 26.','When someone reaches 100, the lowest score wins.'],more:'You can choose other versions on the next page. Once you start, the Rules tab has more detail.'}};
 
 /* ---------- Solo: rules and scoring ---------- */
 const CALLS={
@@ -210,7 +212,7 @@ const CALLS={
 };
 const SUITS={H:['♥','Hearts',1],C:['♣','Clubs',0],D:['♦','Diamonds',1],S:['♠','Spades',0]};
 const SEATS=[0,1,2,3];
-const newHand=s=>s&&(s.game==='canasta'||s.game==='shanghai')?{bids:[],call:null,e:s.names.map(()=>null)}:s&&s.game==='whist'?{bids:[],call:null,tricks:s.names.map(()=>null)}:({bids:[],suit:null,own:null,call:null,tricks:[0,0,0,0],claim:null});
+const newHand=s=>s&&(s.game==='canasta'||s.game==='shanghai'||s.game==='hearts')?{bids:[],call:null,e:s.names.map(()=>null)}:s&&s.game==='whist'?{bids:[],call:null,tricks:s.names.map(()=>null)}:({bids:[],suit:null,own:null,call:null,tricks:[0,0,0,0],claim:null});
 const dealer=(s=S)=>(s.first+s.hands.length)%s.names.length;
 const eldest=(s=S)=>(dealer(s)+1)%s.names.length;
 function auction(bids,first){
@@ -248,8 +250,8 @@ function points(call,made){
  const u=CALLS[call.call].unit,pair=call.call==='prop';
  return SEATS.map(i=>call.players.includes(i)?(made?1:-1)*u*(pair?1:3):made?0:u);
 }
-const totals=(s=S)=>s.game==='canasta'?cTotals(s):s.game==='shanghai'?hTotals(s):s.hands.reduce((t,h)=>h.call?points(h.call,h.made).map((x,i)=>x+t[i]):t,[0,0,0,0]);
-function winner(s=S){const t=totals(s),m=Math.max(...t);return m>=s.target&&t.filter(x=>x===m).length===1?t.indexOf(m):-1}
+const totals=(s=S)=>s.game==='canasta'?cTotals(s):s.game==='shanghai'?hTotals(s):s.game==='hearts'?heTotals(s):s.hands.reduce((t,h)=>h.call?points(h.call,h.made).map((x,i)=>x+t[i]):t,[0,0,0,0]);
+function winner(s=S){if(s.game==='hearts')return heWinner(s);const t=totals(s),m=Math.max(...t);return m>=s.target&&t.filter(x=>x===m).length===1?t.indexOf(m):-1}
 function trickResult(cur){
  const n=CALLS[cur.call.call].need,all=cur.tricks.reduce((a,b)=>a+b,0),won=cur.call.players.reduce((a,p)=>a+cur.tricks[p],0);
  if(n===0)return won>0?'failed':all===13?'made':'';
@@ -309,7 +311,7 @@ function lobbyView(){
  <p class="l">Who’s here</p><div class="g names">${seats().map(i=>box(mine===i,`${S.names[i]?nm(i):'Seat '+(i+1)}<small>${S.names[i]?(mine===i?'You':'Joined'):'Free'}</small>`)).join('')}</div>
  ${mine>=0?`<div class="gap">${btn('unseat','','Change my name or seat')}</div>`:`<div class="gap">${btn('joinhere','','Join on this device')}</div>`}
  <p class="l">Who deals first?</p><div class="g names">${seats().map(i=>pick('dealfirst',i,S.names[i]?nm(i):'Seat '+(i+1),S.first===i)).join('')}</div>
- <div class="mt">${multi()&&n>1?btn('begin','',`Start with ${n} players`,'main'):multi()?box(0,'<small>Waiting for at least 2 players</small>'):n===4?btn('begin','','Start game','main'):box(0,`<small>Waiting for ${4-n} more ${n===3?'player':'players'}</small>`)}</div>${delButton()}</div>`;
+ <div class="mt">${multi()&&n>=fewest(S.game,S.v)?btn('begin','',`Start with ${n} players`,'main'):multi()?box(0,`<small>Waiting for ${S.game==='hearts'?fewest(S.game,S.v)-n+' more':'at least 2 players'}</small>`):n===4?btn('begin','','Start game','main'):box(0,`<small>Waiting for ${4-n} more ${n===3?'player':'players'}</small>`)}</div>${delButton()}</div>`;
 }
 function joinView(){
  const lobby=S.phase==='lobby',free=seats().some(i=>!S.names[i]);
@@ -381,7 +383,7 @@ const started=()=>!!(S.cur.call||S.cur.bids.length||S.cur.e&&S.cur.e.some(Boolea
 function scoreFooter(n){
  const ed=canEdit();
  return `<div class="mt">${btn('tab',S.cur.call?'play':'bid',started()?multi()?'Back to this round':'Back to this hand':n?multi()?'Next round':'Next hand':byEntry()?'Start round 1':isW()?'Start calling':'Start bidding','main')}</div>
- <div class="g g2 gap">${ed&&n?btn('undohand','',multi()?'Undo last round':'Undo last hand'):''}${ed?btn('newgame','','New game'):''}${ed?btn('settings','',!TARGETS[S.game]?'Fix names or dealer':'Fix names, target or dealer'):''}${btn('invite','','Invite or show link')}</div>
+ <div class="g g2 gap">${ed&&n?btn('undohand','',multi()?'Undo last round':'Undo last hand'):''}${ed?btn('newgame','','New game'):''}${ed?btn('settings','',!targetsOf(S.game,S.v)?'Fix names or dealer':'Fix names, target or dealer'):''}${btn('invite','','Invite or show link')}</div>
  <div class="gap">${all()?(ed?btn('switch','one','Switch to one person entering'):''):keeper()?btn('switch','all','Switch to everyone entering'):btn('switch','one','Enter the scores on this device')}</div>
  ${delButton()}`;
 }
@@ -401,7 +403,7 @@ function editView(){
 }
 function settingsView(){
  const u=ui.settings;
- return `<h2>Fix names${!TARGETS[S.game]?'':', target'} or dealer</h2><p class="l">Names</p>${nameInputs(u.names,'settings')}${!TARGETS[S.game]?'':`<p class="l">First to</p><div class="g">${TARGETS[S.game].map(n=>pick('starget',n,num(n),u.target===n)).join('')}</div>`}
+ return `<h2>Fix names${!targetsOf(S.game,S.v)?'':', target'} or dealer</h2><p class="l">Names</p>${nameInputs(u.names,'settings')}${!targetsOf(S.game,S.v)?'':`<p class="l">${endsText(S.game)}</p><div class="g">${targetsOf(S.game,S.v).map(n=>pick('starget',n,num(n),u.target===n)).join('')}</div>`}
  <p class="l">Who deals this ${multi()?'round':'hand'}?</p><div class="g names">${seats().map(i=>pick('sdealer',i,nm(i),u.dealer===i)).join('')}</div><p class="note">Changing the dealer clears anything already entered for this ${multi()?'round':'hand'}.</p>
  <div class="g g2">${btn('scancel','','Cancel')}${btn('ssave','','Save','main')}</div>`;
 }
@@ -416,7 +418,8 @@ function winView(w){
 function gameView(){
  if(all()&&mySeat()<0&&!ui.watch)return joinView();
  if(S.phase==='lobby')return lobbyView();
- const W=isW(),H=isH(),C=byEntry();
+ const W=isW(),H=isH(),C=byEntry(),X=isHe();
+ if(X&&ui.edit&&S.hands[ui.edit.i])return `<div class="card">${heEditView()}</div>`;
  if(H&&hOver()&&!ui.edit)return hWinView();
  if(C&&ui.edit&&S.hands[ui.edit.i])return `<div class="card">${cEditView()}</div>`;
  if(W&&wOver())return wWinView();
@@ -424,11 +427,11 @@ function gameView(){
  const stage=S.cur.call?'play':'bid';let tab=ui.tab,body;
  if(all()&&(tab==='bid'||tab==='play'))tab=ui.tab=stage;
  const mine=mySeat(),turn=C?false:W?mine>=0&&(S.cur.call?S.cur.tricks[mine]===null:wTurn()===mine):S.cur.call?(S.cur.call.players.includes(mine)&&!S.cur.claim)||(S.cur.claim&&S.cur.claim.by!==me&&mine>=0):mine>=0&&auction(S.cur.bids,eldest()).turn===mine;
- const L=C?[['bid','This round'],['score','Scoreboard'],['calls',H?'Rules':'Points']]:all()?[[stage,turn&&tab!==stage?'Your turn':W?'This round':'This hand'],['score','Scoreboard'],['calls',W?'Rules':'Calls']]:[['bid',W?'Calling':'Bidding'],['play','Playing'],['score','Scoreboard'],['calls',W?'Rules':'Calls']];
+ const L=C?[['bid','This round'],['score','Scoreboard'],['calls',H||X?'Rules':'Points']]:all()?[[stage,turn&&tab!==stage?'Your turn':W?'This round':'This hand'],['score','Scoreboard'],['calls',W?'Rules':'Calls']]:[['bid',W?'Calling':'Bidding'],['play','Playing'],['score','Scoreboard'],['calls',W?'Rules':'Calls']];
  if(ui.edit&&S.hands[ui.edit.i]&&tab==='score')body=W?wEditView():editView();
  else if(ui.settings&&tab==='score')body=settingsView();
  else if(ui.invite&&tab==='score')body=`<h2>Link to this game</h2><p class="l">Open it on any phone, iPad or laptop</p>${linkBox()}<div class="gap">${btn('invite','','Back to the scoreboard','main')}</div>`;
- else body=(H?{bid:hRoundView,score:hScoreView,calls:hRulesView}:C?{bid:cRoundView,score:cScoreView,calls:cPointsView}:W?{bid:wBidView,play:wPlayView,score:wScoreView,calls:wRulesView}:{bid:bidView,play:playView,score:scoreView,calls:callsView})[tab]();
+ else body=(X?{bid:heRoundView,score:heScoreView,calls:heRulesView}:H?{bid:hRoundView,score:hScoreView,calls:hRulesView}:C?{bid:cRoundView,score:cScoreView,calls:cPointsView}:W?{bid:wBidView,play:wPlayView,score:wScoreView,calls:wRulesView}:{bid:bidView,play:playView,score:scoreView,calls:callsView})[tab]();
  return `<div class="card"><nav class="g ${all()||C?'g3':'names'}" aria-label="Sections">${L.map(([k,l])=>pick('tab',k,l,tab===k)).join('')}</nav>${body}</div>`;
 }
 function render(){
@@ -467,19 +470,22 @@ function wFinish(s){s.hands.push({call:1,bids:seats(s).map(p=>called(p,s)),trick
 function wReopen(s,h){const n=s.names.length,e=eldest(s);s.cur={bids:seats(s).map(k=>({p:(e+k)%n,b:h.bids[(e+k)%n]})),call:1,tricks:[...h.tricks]}}
 
 /* ---------- Contract Whist: screens ---------- */
-const TARGETS={solo:[20,30,40,50],canasta:[3000,5000,7500,10000]},MOST={solo:4,whist:5,canasta:6,shanghai:6};
+const TARGETS={solo:[20,30,40,50],canasta:[3000,5000,7500,10000]},MOST={solo:4,whist:5,canasta:6,shanghai:6,hearts:4};
 const multi=(s=S)=>s.game!=='solo';
+const targetsOf=(g,v)=>g==='hearts'?VERSIONS[v].targets:TARGETS[g];
+const endsText=g=>g==='hearts'?'The game ends when someone reaches':'First to';
+const fewest=(g,v)=>g!=='hearts'?2:v==='maria'?3:4;
 const cols=n=>n===5?'g5':n===3||n===6?'g3':n===2?'g2':'';
 const upTo=(n,f)=>`<div class="g nums">${Array.from({length:n+1},(_,i)=>f(i)).join('')}</div>`;
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 function multiSetup(){
- const g=ui.game,max=MOST[g],u=ui.setup,one=u.mode==='one';
- return `<div class="card"><h1>${esc(GAMES[g].name)}</h1><p class="l">Who’s entering?</p><div class="g g2">${[['one','One person','Scores for the whole table'],['all','Everyone','Each player uses their own phone']].map(([m,l,t])=>pick('mode',m,l+`<small>${t}</small>`,u.mode===m)).join('')}</div>
- ${one?`<p class="l">How many players?</p><div class="g g5">${[2,3,4,5,6].slice(0,max-1).map(n=>pick('count',n,n,u.count===n)).join('')}</div>
+ const g=ui.game,max=MOST[g],u=ui.setup,few=fewest(g,u.v),one=u.mode==='one';
+ return `<div class="card"><h1>${esc(GAMES[g].name)}</h1>${g==='hearts'?heSetup(u):''}<p class="l">Who’s entering?</p><div class="g g2">${[['one','One person','Scores for the whole table'],['all','Everyone','Each player uses their own phone']].map(([m,l,t])=>pick('mode',m,l+`<small>${t}</small>`,u.mode===m)).join('')}</div>
+ ${one?`${few<max?`<p class="l">How many players?</p><div class="g g5">${[2,3,4,5,6].filter(n=>n>=few&&n<=max).map(n=>pick('count',n,n,u.count===n)).join('')}</div>`:''}
  <p class="l">Players, in seating order (clockwise)</p>${nameInputs(u.names.slice(0,u.count),'setup')}
- <p class="l">Who deals first?</p><div class="g names ${cols(u.count)}" id="dealers">${u.names.slice(0,u.count).map((n,i)=>pick('first',i,esc(n.trim()||'Player '+(i+1)),u.first===i)).join('')}</div>`:'<p class="note">Up to ${max} players can join.</p>'}
+ <p class="l">Who deals first?</p><div class="g names ${cols(u.count)}" id="dealers">${u.names.slice(0,u.count).map((n,i)=>pick('first',i,esc(n.trim()||'Player '+(i+1)),u.first===i)).join('')}</div>`:`<p class="note">${few===max?max+' players join':few>2?few+' or '+max+' players can join':'Up to '+max+' players can join'}.</p>`}
  ${g==='shanghai'?`<label class="l" for="list" style="display:block">Which rounds?</label><select id="list" data-in="list">${Object.keys(LISTS).map(k=>`<option value="${k}"${u.list===k?' selected':''}>${LISTS[k][0]}</option>`).join('')}</select><div class="gap">${roundList(u.list)}</div>`:''}
- ${TARGETS[g]?`<p class="l">First to</p><div class="g">${TARGETS[g].map(n=>pick('target',n,num(n),u.target===n)).join('')}</div>`:''}
+ ${targetsOf(g,u.v)?`<p class="l">${endsText(g)}</p><div class="g">${targetsOf(g,u.v).map(n=>pick('target',n,num(n),u.target===n)).join('')}</div>`:''}
  <div class="mt">${btn('create','',one?'Start game':'Create game','main')}</div></div>`;
 }
 function wHead(){
@@ -641,9 +647,9 @@ const hTotals=s=>s.hands.reduce((t,h)=>h.e.map((E,i)=>t[i]+hPoints(E)),s.names.m
 const hOver=(s=S)=>s.hands.length>=needs(s.list).length;
 const hWinners=(s=S)=>{const t=hTotals(s),m=Math.min(...t);return seats(s).filter(i=>t[i]===m)};
 /* Games where each player hands in points at the end of a round. */
-const byEntry=(s=S)=>isC(s)||isH(s);
+const byEntry=(s=S)=>isC(s)||isH(s)||isHe(s);
 const ePoints=E=>isH()?hPoints(E):cPoints(E);
-const blankOf=()=>isH()?{out:0,n:[0,0,0,0]}:blankE();
+const blankOf=()=>isHe()?heBlank():isH()?{out:0,n:[0,0,0,0]}:blankE();
 const eachOf=k=>k[0]==='n'?LEFT[k[1]][0]:k[0]==='nat'?500:k[0]==='mix'?300:VALUES[k[1]][0]*(k[0]==='left'?-1:1);
 
 /* ---------- Shanghai: screens ---------- */
@@ -685,13 +691,99 @@ function hWinView(){
  ${ed?`<div class="mt">${btn('again','','Play again','main')}</div><div class="gap">${btn('undohand','','Undo last round')}</div>`:''}${hTable()}${delButton()}</div>`;
 }
 
+/* ---------- Hearts: rules and scoring ---------- */
+const isHe=(s=S)=>s.game==='hearts';
+const VERSIONS={
+ standard:{name:'Standard',about:'4 players',max:26,targets:[50,100,150,200],start:100,rules:['4 players, 13 cards each. Try not to win hearts or the queen of spades.','Before each round, pass 3 cards: left, then right, then across, then no passing. Then repeat.','Whoever has the 2 of clubs leads it. Follow suit if you can.','You can’t lead a heart until someone has thrown one away on another suit.','Each heart you win is 1 point. The queen of spades is 13.']},
+ maria:{name:'Black Maria',about:'The British version, 3 or 4 players',max:43,targets:[50,100,150,200],start:100,rules:['3 or 4 players. With 3, take out the 2 of clubs so everyone gets 17 cards.','Before every round, pass 3 cards to the player on your right.','The player after the dealer leads, and can lead anything, even a heart.','Each heart you win is 1 point. The queen of spades is 13, the king of spades 10 and the ace of spades 7.']},
+ spot:{name:'Spot Hearts',about:'Hearts score their number, 4 players',max:129,targets:[250,500,750,1000],start:500,rules:['Played like the standard game, with 4 players and the same passing.','Each heart you win scores its number. The jack is 11, queen 12, king 13 and ace 14.','The queen of spades is 25.']}
+};
+const ver=(s=S)=>VERSIONS[s.v];
+const RANKS=[2,3,4,5,6,7,8,9,10,11,12,13,14],rankName=r=>({11:'J',12:'Q',13:'K',14:'A'})[r]||r;
+const specials=(s=S)=>[['q','queen of spades',s.v==='spot'?25:13],...(s.v==='maria'?[['k','king of spades',10],['a','ace of spades',7]]:[]),...(s.jack?[['j','jack of diamonds',-10]]:[])];
+const heBlank=()=>({h:0,r:[],q:0,k:0,a:0,j:0});
+const heRaw=(E,s=S)=>(s.v==='spot'?sum(E.r):E.h)+sum(specials(s).filter(x=>x[0]!=='j').map(([k,,v])=>E[k]?v:0));
+/* Winning every point card is shooting the moon. The jack of diamonds is counted separately. */
+const heMoon=(e,s=S)=>e.findIndex(E=>heRaw(E,s)===ver(s).max);
+function hePoints(e,s=S){
+ const m=heMoon(e,s),x=ver(s).max;
+ return e.map((E,i)=>(m<0?heRaw(E,s):s.moon==='zero'?(i===m?0:x):(i===m?-x:0))-(s.jack&&E.j?10:0));
+}
+const heTotals=s=>s.hands.reduce((t,h)=>hePoints(h.e,s).map((x,i)=>x+t[i]),s.names.map(()=>0));
+function heWinner(s){const t=heTotals(s),m=Math.min(...t);return Math.max(...t)>=s.target&&t.filter(x=>x===m).length===1?t.indexOf(m):-1}
+function heProblems(e,s=S){
+ const o=[];
+ if(s.v==='spot'){
+  const got=e.flatMap(E=>E.r),miss=RANKS.filter(r=>!got.includes(r)),two=RANKS.filter(r=>got.filter(x=>x===r).length>1);
+  if(miss.length)o.push('Hearts nobody has: '+miss.map(rankName).join(', ')+'.');if(two.length)o.push('Hearts more than one player has: '+two.map(rankName).join(', ')+'.');
+ }else{const n=sum(e.map(E=>E.h));if(n!==13)o.push(`That’s ${plural(n,'heart')}, but there are 13.`)}
+ for(const [k,name] of specials(s)){const n=sum(e.map(E=>E[k]));if(n!==1)o.push(n?`More than one player has the ${name}.`:`Nobody has the ${name} yet.`)}
+ return o;
+}
+const passWay=(s=S)=>s.v==='maria'?1:s.hands.length%4;
+const PASS=['Pass 3 cards to the left','Pass 3 cards to the right','Pass 3 cards across','No passing this round'];
+
+/* ---------- Hearts: screens ---------- */
+const moonText=(v,m)=>m==='zero'?`You score 0, everyone else gets ${VERSIONS[v].max}`:`${VERSIONS[v].max} comes off your score`;
+const ruleList=a=>`<ul class="rules">${a.map(t=>`<li>${t}</li>`).join('')}</ul>`;
+function heSetup(u){
+ const v=VERSIONS[u.v];
+ return `<p class="l">Which version?</p><div class="g g3 names">${Object.keys(VERSIONS).map(k=>pick('hver',k,`${VERSIONS[k].name}<small>${VERSIONS[k].about}</small>`,u.v===k)).join('')}</div><div class="gap">${ruleList(v.rules)}</div>
+ <p class="l">Shooting the moon, when one player wins every point card</p><div class="g g2">${['zero','minus'].map(m=>pick('hmoon',m,moonText(u.v,m),u.moon===m)).join('')}</div>
+ ${u.v==='maria'?'':`<p class="l">Jack of diamonds</p><div class="g g2">${pick('hjack',0,'Doesn’t count',!u.jack)}${pick('hjack',1,'Winning it takes 10 off your score',!!u.jack)}</div>`}`;
+}
+function heHead(){
+ const w=passWay(),me1=mySeat(),n=S.names.length,to=all()&&me1>=0&&w<3?nm((me1+(w===0?1:w===1?n-1:2))%n):'';
+ return `<div class="box on mt"><small>Round ${S.hands.length+1}. ${nm(dealer())} deals</small><div style="font-size:22px">${PASS[w]}</div>${to?`<small>Yours go to ${to}</small>`:''}</div>`;
+}
+const rankPick=(p,E,e)=>`<div class="g ranks">${RANKS.map(r=>{const on=E.r.includes(r),other=e&&e.some((x,i)=>i!==p&&x&&x.r.includes(r));return other&&!on?`<button type="button" disabled aria-label="${rankName(r)} of hearts, someone else has it">${rankName(r)}</button>`:pick('hrank',p+','+r,rankName(r),on)}).join('')}</div>`;
+/* The whole round on one screen: used by one person entering, and for changing an earlier round. */
+function whole(key,from){if(!ui.entry||ui.entry.p!==key)ui.entry={p:key,e:S.names.map((_,i)=>copy(from[i]||heBlank()))};return ui.entry.e}
+function heWhole(e,cancel){
+ const bad=heProblems(e),pts=hePoints(e),n=sum(e.map(E=>S.v==='spot'?E.r.length:E.h)),moon=bad.length?-1:heMoon(e);
+ return `${specials().map(([k,name,v])=>`<p class="l">Who won the ${name}? (${v<0?'10 off':v})</p><div class="g names ${cols(e.length)}">${e.map((E,i)=>pick('hwho',k+','+i,nm(i),!!E[k])).join('')}</div>`).join('')}
+ <p class="l">Hearts won: ${n} of 13</p>${S.v==='spot'?e.map((E,i)=>`<p class="l" style="margin:12px 0 4px"><strong>${nm(i)}</strong></p>${rankPick(i,E,e)}`).join(''):`<div class="g names ${cols(e.length)}">${e.map((E,i)=>box(0,`${nm(i)}<div class="n">${E.h}</div>${stepper('hcount',i,nm(i),'heart')}`)).join('')}</div>`}
+ <p class="l" aria-live="polite">${bad.length?`<span class="d">${bad.join(' ')}</span>`:moon>=0?`${nm(moon)} shot the moon!`:'Points for this round'}</p>${bad.length?'':`<div class="g names ${cols(e.length)}">${pts.map((x,i)=>box(0,`${nm(i)}<small>${plus(x)}</small>`)).join('')}</div>`}
+ <div class="g ${cancel?'g2':''} mt" ${cancel?'':'style="grid-template-columns:minmax(0,1fr)"'}>${cancel?btn('ecancel','','Cancel'):''}${bad.length?`<button type="button" disabled>${cancel?'Save change':'Finish round'}</button>`:btn('hsave','',cancel?'Save change':'Finish round','main')}</div>`;
+}
+function heOwn(E,p,cancel){
+ const mine=p===mySeat();
+ return `<p class="l">Tap any of these ${mine?'you':nm(p)} won</p><div class="g ${cols(specials().length)}" ${specials().length===1?'style="grid-template-columns:minmax(0,1fr)"':''}>${specials().map(([k,name,v])=>pick('htog',k,`${name[0].toUpperCase()+name.slice(1)}<small>${v<0?'10 off':v+' points'}</small>`,!!E[k])).join('')}</div>
+ <p class="l">${S.v==='spot'?'Which hearts?':'How many hearts?'}</p>${S.v==='spot'?rankPick(p,E):upTo(13,n=>pick('hown',n,n,E.h===n))}
+ <div class="row" style="margin-top:12px"><strong>${mine?'Your':nm(p)+'’s'} points won</strong><span class="n">${num(heRaw(E)-(E.j?10:0))}</span></div>
+ <div class="g ${cancel?'g2':''}" ${cancel?'':'style="grid-template-columns:minmax(0,1fr)"'}>${cancel?btn('standincancel','','Cancel'):''}${btn('csave','','Save points','main')}</div>`;
+}
+function heRoundView(){
+ const t=totals(),cur=S.cur.e;let h=heHead();
+ if(keeper())return h+heWhole(whole('all',cur));
+ const p=all()?cWho():null,wait=seats().filter(i=>!cur[i]),bad=wait.length?[]:heProblems(cur);
+ h+=`<div class="g names ${cols(S.names.length)} gap">${seats().map(i=>{const E=cur[i];return box(i===p,`${nm(i)}<div class="n">${num(t[i])}</div><small>${E?'This round: '+num(heRaw(E)-(E.j?10:0)):'Points not in yet'}</small>${canEdit()&&i!==p?btn('standin',i,E?'Change':'Enter points','link" style="text-align:center" aria-label="Points for '+nm(i)):''}`)}).join('')}</div>`;
+ if(bad.length)h+=`<p class="d" role="alert">${bad.join(' ')} Someone needs to change theirs.</p>`;
+ if(p!==null)return h+`<h2>${p===mySeat()?'When the round is over, enter what you won':'What did '+nm(p)+' win?'}</h2>${heOwn(draft(p,cur[p]),p,ui.standIn!==null)}`;
+ if(wait.length)return h+`<h2 aria-live="polite">Waiting for points from ${wait.map(nm).join(', ')}</h2>`;
+ return h+(canEdit()&&!bad.length?`<div class="mt">${btn('cfinish','','Finish round','main')}</div>`:'');
+}
+function heScoreView(){
+ const t=totals(),m=Math.min(...t),n=S.hands.length,ed=canEdit();
+ return `<div class="row"><strong>Ends when someone reaches ${num(S.target)}</strong><small>Lowest score wins</small></div>
+ <div class="g names ${cols(S.names.length)}">${t.map((x,i)=>{const lead=n>0&&x===m;return box(lead,`${nm(i)}<div class="n">${num(x)}</div><small>${[lead?(t.filter(y=>y===m).length>1?'Joint lead':'Leading'):'',i===dealer()?'Deals next':''].filter(Boolean).join(', ')||'&nbsp;'}</small><div class="bar"><div style="width:${Math.max(0,Math.min(100,x/S.target*100))}%"></div></div>`)}).join('')}</div>
+ ${Math.max(...t)>=S.target?'<p class="l">It’s a tie for the lowest score, so play another round to decide it.</p>':''}
+ ${n?`${ed?'<p class="l">Made a mistake? Tap a round to change it</p>':''}<table class="crounds"><thead><tr><th>Round</th>${seats().map(i=>`<th>${nm(i)}</th>`).join('')}</tr></thead><tbody>${S.hands.map((h,i)=>{const p=hePoints(h.e),w=heMoon(h.e);return `<tr><td>${ed?btn('edit',i,'Round '+(i+1),'link'):'Round '+(i+1)}${h.by?`<small>Changed by ${esc(h.by)}</small>`:''}</td>${p.map((x,j)=>`<td>${num(x)}${j===w?'<small>Moon</small>':h.e[j].q?'<small>Queen</small>':''}</td>`).join('')}</tr>`}).reverse().join('')}</tbody></table>`:''}
+ ${scoreFooter(n)}`;
+}
+function heRulesView(){
+ return `<h2>${ver().name}</h2>${ruleList(ver().rules)}<h2>Shooting the moon</h2><p style="margin-top:0">Win every point card in a round. ${moonText(S.v,S.moon)}.</p>${S.jack?'<h2>Jack of diamonds</h2><p style="margin-top:0">Winning it takes 10 off your score. You don’t need it to shoot the moon.</p>':''}
+ <h2>Winning</h2><p style="margin-top:0">When someone reaches ${num(S.target)}, the lowest score wins. If that’s a tie, play another round.</p>`;
+}
+const heEditView=()=>`<h2>Change round ${ui.edit.i+1}</h2>${heWhole(whole('edit'+ui.edit.i,S.hands[ui.edit.i].e),true)}`;
+
 /* ---------- What each button does ---------- */
 const togglePlayer=(k,v)=>{const p=+v;k.players=k.players.includes(p)?k.players.filter(x=>x!==p):[...k.players,p].slice(k.call==='prop'?-2:-1)};
 const setCall=(k,v)=>{k.call=v;if(v!=='prop')k.players=k.players.slice(-1)};
 const eStep=(k,v)=>{const [p,d]=v.split(',').map(Number),x=ui.edit[k][p]+d;if(x>=0&&x<=ROUNDS[ui.edit.i])ui.edit[k][p]=x};
 const act={
  game:v=>{ui.page='rules';ui.game=v},
- setup:()=>{ui.page='setup';ui.setup={mode:'one',names:Array(MOST[ui.game]).fill(''),count:4,list:'ours',target:ui.game==='canasta'?5000:20,first:0}},
+ setup:()=>{ui.page='setup';ui.setup={mode:'one',names:Array(MOST[ui.game]).fill(''),count:4,list:'ours',v:'standard',jack:0,moon:'zero',target:ui.game==='canasta'?5000:ui.game==='hearts'?100:20,first:0}},
  count:v=>{ui.setup.count=+v;if(ui.setup.first>=+v)ui.setup.first=0},
  open:v=>v?openGame(v):openLocal(),
  leave:()=>leave(),
@@ -704,7 +796,7 @@ const act={
   if(old&&old.state&&!old.code&&old.state.hands.length&&!confirm('This replaces the last game saved on this device. Start a new one?'))return;
   code='';V=0;dirty=false;
   const names=one?u.names.slice(0,g==='solo'?4:u.count).map((n,i)=>n.trim()||'Player '+(i+1)):u.names.map(()=>''),blank=names.map(()=>'');
-  const s={game:g,mode:u.mode,phase:one?'play':'lobby',keeper:one?me:null,host:me,ids:blank,names,target:TARGETS[g]?u.target:null,...(g==='shanghai'?{list:u.list}:{}),first:one?u.first:0,hands:[],wins:names.map(()=>0)};s.cur=newHand(s);
+  const s={game:g,mode:u.mode,phase:one?'play':'lobby',keeper:one?me:null,host:me,ids:blank,names,target:targetsOf(g,u.v)?u.target:null,...(g==='shanghai'?{list:u.list}:g==='hearts'?{v:u.v,moon:u.moon,jack:u.v==='maria'?0:u.jack}:{}),first:one?u.first:0,hands:[],wins:names.map(()=>0)};s.cur=newHand(s);
   if(one){ui=freshUi();ui.page='game';S=s;keep();return}
   busy=true;say('Creating the game…');const r=await api(null,{state:s});busy=false;
   if(r.status!==200)return say('That didn’t work. Please try again.');
@@ -717,7 +809,7 @@ const act={
  unseat:()=>{ui.name=S.names[mySeat()];ui.seat=mySeat();ui.watch=false;return change(s=>{const i=s.ids.indexOf(me);if(i<0)return false;s.ids[i]='';s.names[i]=''},3)},
  dealfirst:v=>change(s=>{s.first=+v},2),
  begin:()=>change(s=>{
-  if(multi(s)){const on=seats(s).filter(i=>s.names[i]);if(on.length<2)return false;const f=on.findIndex(i=>i>=s.first);s.first=f<0?0:f;s.names=on.map(i=>s.names[i]);s.ids=on.map(i=>s.ids[i]);s.wins=on.map(()=>0);s.cur=newHand(s)}
+  if(multi(s)){const on=seats(s).filter(i=>s.names[i]);if(on.length<fewest(s.game,s.v))return false;const f=on.findIndex(i=>i>=s.first);s.first=f<0?0:f;s.names=on.map(i=>s.names[i]);s.ids=on.map(i=>s.ids[i]);s.wins=on.map(()=>0);s.cur=newHand(s)}
   if(s.names.some(n=>!n))return false;s.phase='play'}),
  tab:v=>{ui.tab=v;if(ui.edit)ui.entry=null;ui.edit=ui.settings=ui.skip=null;ui.change=null;ui.invite=false},
  suit:v=>change(s=>{s.cur.suit=s.cur.suit===v?null:v}),
@@ -729,6 +821,13 @@ const act={
  standin:v=>{ui.standIn=+v},standincancel:()=>{ui.standIn=ui.entry=null},
  cout:v=>{ui.entry.E.out=+v},cred:v=>{ui.entry.E.red=+v},
  cstep:v=>{const [k,d]=v.split(','),key=k.split('.'),E=ui.entry.E;setField(E,key,field(E,key)+ +d)},
+ hver:v=>{const u=ui.setup;u.v=v;u.target=VERSIONS[v].start;u.count=v==='maria'?3:4;if(u.first>=u.count)u.first=0},hmoon:v=>{ui.setup.moon=v},hjack:v=>{ui.setup.jack=+v},
+ hwho:v=>{const [k,p]=v.split(',');ui.entry.e.forEach((E,i)=>{E[k]=i===+p?1:0})},
+ hcount:v=>{const [p,d]=v.split(',').map(Number),e=ui.entry.e,x=e[p].h+d;if(x>=0&&(d<0||sum(e.map(E=>E.h))<13))e[p].h=x},
+ hrank:v=>{const [p,r]=v.split(',').map(Number),E=ui.entry.e?ui.entry.e[p]:ui.entry.E;E.r=E.r.includes(r)?E.r.filter(x=>x!==r):[...E.r,r]},
+ htog:k=>{const E=ui.entry.E;E[k]=E[k]?0:1},hown:v=>{ui.entry.E.h=+v},
+ hsave:async()=>{const e=ui.entry.e,ed=ui.edit,n=S.hands.length;if(heProblems(e).length)return;
+  if(await change(s=>{if(ed){const h=s.hands[ed.i];if(!h)return false;h.e=copy(e);h.by=all()?s.names[mySeat()]:null}else{if(s.hands.length!==n)return false;s.cur.e=copy(e);cFinish(s)}})){ui.entry=null;if(ed)ui.edit=null;render();if(ed)say('Round '+(ed.i+1)+' changed.')}},
  cedit:v=>{ui.edit.p=+v;ui.entry=null},
  csave:async()=>{
   const {p,E}=ui.entry,ed=ui.edit,n=S.hands.length;if(E.out)E[isH()?'n':'left']=[0,0,0,0];
@@ -738,10 +837,10 @@ const act={
    const other=list.findIndex((x,i)=>x&&i!==p&&x.out);
    if(E.out&&other>=0){say(s.names[other]+' is already down as going out. Only one player can.');return false}
    list[p]=copy(E);
-   if(ed)h.by=all()?s.names[mySeat()]:null;else if(cDone(s))cFinish(s);
+   if(ed)h.by=all()?s.names[mySeat()]:null;else if(cDone(s)&&!(isHe(s)&&heProblems(s.cur.e,s).length))cFinish(s);
   },5);
   if(ok){ui.entry=null;if(ed)ui.edit=null;else ui.standIn=null;render();if(ed)say('Round '+(ed.i+1)+' changed.')}},
- cfinish:()=>change(s=>{if(!cDone(s))return false;cFinish(s)}),
+ cfinish:()=>change(s=>{if(!cDone(s)||isHe(s)&&heProblems(s.cur.e,s).length)return false;cFinish(s)}),
  wbid:v=>change(s=>{const p=wTurn(s);if(p===null||!acts(p)||+v===barred(s,s.cur.bids.length))return false;s.cur.bids.push({p,b:+v});wSettle(s)}),
  wrebid:v=>{const p=ui.change,n=S.hands.length;ui.change=null;return change(s=>{const i=s.cur.bids.findIndex(b=>b.p===p);if(i<0||s.hands.length!==n||+v===barred(s,i))return false;wRebid(s,i,+v)})},
  wcalls:()=>{ui.skip=true},
