@@ -42,6 +42,7 @@ button,.box,input{background:var(--glass)}.on{background:var(--sel)}.main{backgr
 .joker{position:fixed;inset:0;z-index:-1;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:.1}
 .joker svg{height:94vh;height:94dvh;max-width:96vw}
 .suit{font-size:1.25em;color:#111}.suit.red{color:#c8102e}
+.del{color:var(--bad);border-color:var(--bad)}
 </style>
 </head>
 <body>
@@ -93,6 +94,7 @@ async function push(){
    const r=await api(null,{code:c,v:V,state:S});
    if(c!==code)return;
    if(r.status===200){V=r.v;keep()}
+   else if(r.status===404){code='';V=0;keep();history.replaceState(null,'',location.pathname)}
    else if(r.status===409){adopt(r.state,r.v);keep();say('Another device has taken over entering the scores.');render()}
    else{dirty=true;keep();return}
   }
@@ -134,6 +136,7 @@ async function change(fn,retry=0,online=false){
    if(!S)return false;
    if(r.status===200){adopt(next,r.v);keep();return true}
    if(r.status===409){adopt(r.state,r.v);if(n<retry)continue;say('Another phone had just changed the game. Check it and try again.');return false}
+   if(r.status===404){gone();return false}
    say('That didn’t save. Please try again.');return false;
   }
  }finally{busy=false;render()}
@@ -143,7 +146,10 @@ async function poll(){
   if(dirty)await push();
   else if(!busy&&!pushing){
    const c=code,v=V,r=await api({code:c,v});
-   if(c===code&&v===V&&!busy&&!dirty&&!pushing&&r.status===200&&r.state){adopt(r.state,r.v);render()}
+   if(c===code&&v===V&&!busy&&!dirty&&!pushing){
+    if(r.status===200&&r.state){adopt(r.state,r.v);render()}
+    else if(r.status===404)gone();
+   }
   }
  }
  setTimeout(poll,2000);
@@ -162,6 +168,19 @@ async function openGame(c){
  render();
 }
 function leave(){S=null;code='';V=0;dirty=false;ui=freshUi();history.replaceState(null,'',location.pathname);refreshLast();render()}
+function gone(){store.set('current',null);leave();say('This game has been deleted.')}
+/* The people entering scores can delete a game for everyone. Anyone else only clears it from their own device. */
+const mayDelete=(s,c)=>!c||s.host===me||(s.mode==='all'?s.ids.includes(me):s.keeper===me);
+async function remove(s,c){
+ if(busy)return;
+ const full=mayDelete(s,c);
+ if(!confirm(full?'Delete this game'+(c?' for everyone':'')+'? You can’t get it back.':'Remove this game from this device? The others can carry on playing.'))return;
+ if(c&&full){
+  busy=true;say('Deleting…');const r=await api(null,{code:c,remove:true});busy=false;
+  if(r.status!==200)return say('That didn’t delete. Please try again.');
+ }
+ store.set('current',null);leave();say(full?'Game deleted.':'Game removed from this device.');
+}
 let last=null;
 async function refreshLast(){
  const c=store.get('current');last=null;
@@ -258,7 +277,7 @@ const box=(on,inner)=>`<div class="box ${on?'on':''}">${inner}</div>`;
 
 function pickView(){
  return `<div class="card"><h1>What game do you want to play?</h1><div class="g" style="grid-template-columns:minmax(0,1fr)">${Object.keys(GAMES).map(k=>btn('game',k,`<span class="suit" style="font-size:32px" aria-hidden="true">${GAMES[k].icon}\uFE0E</span><span>${esc(GAMES[k].name)}<small>${esc(GAMES[k].about)}</small></span>`,'game')).join('')}</div>
- ${last?`<p class="l">Carry on with your last game</p>${btn('open',last.code||'',`${esc((GAMES[last.state.game]||{}).name||'Game')}<small>${last.state.names.map((n,i)=>esc(n||'Seat '+(i+1))).join(', ')}</small>`)}`:''}</div>`;
+ ${last?`<p class="l">Carry on with your last game</p>${btn('open',last.code||'',`${esc((GAMES[last.state.game]||{}).name||'Game')}<small>${last.state.names.map((n,i)=>esc(n||'Seat '+(i+1))).join(', ')}</small>`)}<div class="gap">${btn('dellast','',mayDelete(last.state,last.code)?'Delete this game':'Remove this game','del')}</div>`:''}</div>`;
 }
 function setupView(){
  const u=ui.setup;
@@ -353,7 +372,8 @@ function scoreView(){
  ${n?`${ed?'<p class="l">Made a mistake? Tap a hand to change it</p>':''}<table${ed?' style="margin-top:0"':''}><thead><tr><th>Hand</th>${SEATS.map(i=>`<th>${nm(i)}</th>`).join('')}</tr></thead><tbody>${S.hands.map((h,i)=>{const p=h.call?points(h.call,h.made):[0,0,0,0],l=`${i+1}. ${h.call?CALLS[h.call.call].name+', '+(h.made?'made':'failed'):'Thrown in'}`;return `<tr><td>${ed?btn('edit',i,l,'link'):l}${h.by?`<small>Changed by ${esc(h.by)}</small>`:''}</td>${p.map(x=>`<td class="${x>0?'u':x<0?'d':''}">${x?sg(x):''}</td>`).join('')}</tr>`}).reverse().join('')}</tbody></table>`:''}
  <div class="mt">${btn('tab',S.cur.call?'play':'bid',S.cur.call||S.cur.bids.length?'Back to this hand':n?'Next hand':'Start bidding','main')}</div>
  <div class="g g2 gap">${ed&&n?btn('undohand','','Undo last hand'):''}${ed?btn('newgame','','New game'):''}${ed?btn('settings','','Fix names, target or dealer'):''}${btn('invite','','Invite or show link')}</div>
- <div class="gap">${all()?(ed?btn('switch','one','Switch to one person entering'):''):keeper()?btn('switch','all','Switch to everyone entering'):btn('switch','one','Enter the scores on this device')}</div>`;
+ <div class="gap">${all()?(ed?btn('switch','one','Switch to one person entering'):''):keeper()?btn('switch','all','Switch to everyone entering'):btn('switch','one','Enter the scores on this device')}</div>
+ <div class="gap">${btn('delgame','',mayDelete(S,code)?'Delete this game':'Remove this game','del')}</div>`;
 }
 function editView(){
  const E=ui.edit,ok=ready(E),p=ok?points(E,E.made):[];
@@ -404,6 +424,7 @@ const act={
  game:()=>{ui.page='setup';ui.setup={mode:'one',names:['','','',''],target:20,first:0}},
  open:v=>v?openGame(v):openLocal(),
  leave:()=>leave(),
+ dellast:()=>remove(last.state,last.code),delgame:()=>remove(S,code),
  mode:v=>{ui.setup.mode=v},target:v=>{ui.setup.target=+v},first:v=>{ui.setup.first=+v},
  create:async()=>{
   const u=ui.setup,one=u.mode==='one',old=store.get('current');
@@ -412,7 +433,7 @@ const act={
   if(old&&old.state&&!old.code&&old.state.hands.length&&!confirm('This replaces the last game saved on this device. Start a new one?'))return;
   code='';V=0;dirty=false;
   const names=one?u.names.map((n,i)=>n.trim()||'Player '+(i+1)):['','','',''];
-  const s={game:'solo',mode:u.mode,phase:one?'play':'lobby',keeper:one?me:null,ids:['','','',''],names,target:u.target,first:one?u.first:0,hands:[],wins:[0,0,0,0],cur:newHand()};
+  const s={game:'solo',mode:u.mode,phase:one?'play':'lobby',keeper:one?me:null,host:me,ids:['','','',''],names,target:u.target,first:one?u.first:0,hands:[],wins:[0,0,0,0],cur:newHand()};
   if(one){ui=freshUi();ui.page='game';S=s;keep();return}
   busy=true;say('Creating the game…');const r=await api(null,{state:s});busy=false;
   if(r.status!==200)return say('That didn’t work. Please try again.');

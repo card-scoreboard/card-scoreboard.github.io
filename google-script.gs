@@ -25,10 +25,16 @@ function doPost(e) {
   } catch (err) {
     return reply({ status: 400 });
   }
-  if (!body || !body.state || typeof body.state !== 'object' || !Array.isArray(body.state.hands)) return reply({ status: 400 });
+  const removing = body && body.remove === true;
+  if (!removing && (!body || !body.state || typeof body.state !== 'object' || !Array.isArray(body.state.hands))) return reply({ status: 400 });
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return reply({ status: 503 });
   try {
+    if (removing) {
+      const gone = cleanCode(body.code);
+      if (gone) removeGame(gone);
+      return reply({ status: 200 });
+    }
     if (!body.code) {
       tidy();
       const code = newCode();
@@ -95,9 +101,13 @@ function tidy() {
   const games = Object.keys(all).filter(k => k.indexOf('game_') === 0)
     .map(k => ({ code: k.slice(5), info: JSON.parse(all[k]) }))
     .sort((a, b) => b.info.t - a.info.t);
-  games.slice(MAX_GAMES - 1).forEach(g => {
-    for (let i = 0; i < g.info.n; i++) props.deleteProperty('part_' + g.code + '_' + i);
-    props.deleteProperty('game_' + g.code);
-    CacheService.getScriptCache().remove(g.code);
-  });
+  games.slice(MAX_GAMES - 1).forEach(g => removeGame(g.code));
+}
+
+function removeGame(code) {
+  const props = PropertiesService.getScriptProperties();
+  const info = JSON.parse(props.getProperty('game_' + code) || 'null');
+  props.deleteProperty('game_' + code);
+  for (let i = 0; info && i < info.n; i++) props.deleteProperty('part_' + code + '_' + i);
+  CacheService.getScriptCache().remove(code);
 }
