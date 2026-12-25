@@ -169,8 +169,8 @@ async function openGame(c){
 }
 function leave(){S=null;code='';V=0;dirty=false;ui=freshUi();history.replaceState(null,'',location.pathname);refreshLast();render()}
 function gone(){store.set('current',null);leave();say('This game has been deleted.')}
-/* The people entering scores can delete a game for everyone. Anyone else only clears it from their own device. */
-const mayDelete=(s,c)=>!c||s.host===me||(s.mode==='all'?s.ids.includes(me):s.keeper===me);
+/* In Everyone games any player can delete it for everyone. In One person games only the device entering scores can; others just clear it from their own. */
+const mayDelete=(s,c)=>!c||s.host===me||s.mode==='all'||s.keeper===me;
 async function remove(s,c){
  if(busy)return;
  const full=mayDelete(s,c);
@@ -287,6 +287,7 @@ function setupView(){
  ${u.mode==='one'?`<p class="l">Who deals first?</p><div class="g names" id="dealers">${SEATS.map(i=>pick('first',i,esc(u.names[i].trim()||'Player '+(i+1)),u.first===i)).join('')}</div>`:''}
  <div class="mt">${btn('create','',u.mode==='one'?'Start game':'Create game','main')}</div></div>`;
 }
+const delButton=()=>`<div class="gap">${btn('delgame','',mayDelete(S,code)?'Delete this game':'Remove this game','del')}</div>`;
 const nameInputs=(names,where)=>`<div class="g names">${SEATS.map(i=>`<input data-in="${where}" data-i="${i}" maxlength="12" autocomplete="off" aria-label="Player ${i+1} name" placeholder="Player ${i+1}" value="${esc(names[i])}">`).join('')}</div>`;
 const link=()=>location.origin+location.pathname+'#'+code;
 const linkBox=()=>`<div class="box link2">${esc(link())}</div><div class="gap">${btn('copy','','Copy link')}</div>`;
@@ -296,13 +297,13 @@ function lobbyView(){
  <p class="l">Who’s here</p><div class="g names">${SEATS.map(i=>box(mine===i,`${S.names[i]?nm(i):'Seat '+(i+1)}<small>${S.names[i]?(mine===i?'You':'Joined'):'Free'}</small>`)).join('')}</div>
  ${mine>=0?`<div class="gap">${btn('unseat','','Change my name or seat')}</div>`:`<div class="gap">${btn('joinhere','','Join on this device')}</div>`}
  <p class="l">Who deals first?</p><div class="g names">${SEATS.map(i=>pick('dealfirst',i,S.names[i]?nm(i):'Seat '+(i+1),S.first===i)).join('')}</div>
- <div class="mt">${n===4?btn('begin','','Start game','main'):box(0,`<small>Waiting for ${4-n} more ${n===3?'player':'players'}</small>`)}</div></div>`;
+ <div class="mt">${n===4?btn('begin','','Start game','main'):box(0,`<small>Waiting for ${4-n} more ${n===3?'player':'players'}</small>`)}</div>${delButton()}</div>`;
 }
 function joinView(){
  const lobby=S.phase==='lobby',free=SEATS.some(i=>!S.names[i]);
  return `<div class="card"><h1>Join the game</h1>${free?`<label class="l" for="myname" style="display:block">Your name</label><input id="myname" data-in="join" maxlength="12" autocomplete="off" value="${esc(ui.name)}">`:''}
  <p class="l">${free?'Pick your seat (clockwise round the table)':'Which player are you?'}</p><div class="g g2">${SEATS.map(i=>S.names[i]?btn('takeseat',i,`${nm(i)}<small>That’s me</small>`):pick('seat',i,`Seat ${i+1}<small>Free</small>`,ui.seat===i)).join('')}</div>
- ${free?`<div class="mt">${btn('join','','Join','main')}</div>`:''}<div class="gap">${btn('watch','',lobby?'Just show the invite':'Just watch')}</div></div>`;
+ ${free?`<div class="mt">${btn('join','','Join','main')}</div>`:''}<div class="gap">${btn('watch','',lobby?'Just show the invite':'Just watch')}</div>${delButton()}</div>`;
 }
 function bidsSoFar(a){
  const c=S.cur;
@@ -373,7 +374,7 @@ function scoreView(){
  <div class="mt">${btn('tab',S.cur.call?'play':'bid',S.cur.call||S.cur.bids.length?'Back to this hand':n?'Next hand':'Start bidding','main')}</div>
  <div class="g g2 gap">${ed&&n?btn('undohand','','Undo last hand'):''}${ed?btn('newgame','','New game'):''}${ed?btn('settings','','Fix names, target or dealer'):''}${btn('invite','','Invite or show link')}</div>
  <div class="gap">${all()?(ed?btn('switch','one','Switch to one person entering'):''):keeper()?btn('switch','all','Switch to everyone entering'):btn('switch','one','Enter the scores on this device')}</div>
- <div class="gap">${btn('delgame','',mayDelete(S,code)?'Delete this game':'Remove this game','del')}</div>`;
+ ${delButton()}`;
 }
 function editView(){
  const E=ui.edit,ok=ready(E),p=ok?points(E,E.made):[];
@@ -393,7 +394,7 @@ function callsView(){
 function winView(w){
  const t=totals(),ed=canEdit();
  return `<div class="card" style="text-align:center"><h1>${nm(w)} wins with ${t[w]}</h1><div class="g names">${t.map((x,i)=>{const g=S.wins[i]+(i===w?1:0);return box(i===w,`${nm(i)}<div class="n">${x<0?sg(x):x}</div><small>${g} ${g===1?'game':'games'} won</small>`)}).join('')}</div>
- ${ed?`<div class="mt">${btn('again','','Play again','main')}</div><div class="gap">${btn('undohand','','Undo last hand')}</div>`:''}</div>`;
+ ${ed?`<div class="mt">${btn('again','','Play again','main')}</div><div class="gap">${btn('undohand','','Undo last hand')}</div>`:''}${delButton()}</div>`;
 }
 function gameView(){
  if(all()&&mySeat()<0&&!ui.watch)return joinView();
