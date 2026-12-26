@@ -420,6 +420,7 @@ function gameView(){
  if(S.phase==='lobby')return lobbyView();
  const W=isW(),H=isH(),C=byEntry(),X=isHe();
  if(X&&ui.edit&&S.hands[ui.edit.i])return `<div class="card">${heEditView()}</div>`;
+ if(H&&ui.fix&&canEdit()&&!ui.edit)return `<div class="card">${hFixView()}</div>`;
  if(H&&hOver()&&!ui.edit)return hWinView();
  if(C&&ui.edit&&S.hands[ui.edit.i])return `<div class="card">${cEditView()}</div>`;
  if(W&&wOver())return wWinView();
@@ -648,9 +649,15 @@ const hPoints=E=>E.out?0:sum(E.n.map((x,i)=>x*LEFT[i][0]));
 const hTotals=s=>s.hands.reduce((t,h)=>h.e.map((E,i)=>t[i]+hPoints(E)),s.names.map(()=>0));
 /* Each player moves on only when they complete their own round. Hands saved before this was recorded have no 'done' and count as completed. */
 const hDid=E=>!!E.out||E.done===undefined||E.done===1;
-const hAt=(p,k,s=S)=>Math.min(s.hands.slice(0,k===undefined?s.hands.length:k).filter(h=>hDid(h.e[p])).length,needs(s.list).length);
-const hOver=(s=S)=>seats(s).some(p=>hAt(p,undefined,s)>=needs(s.list).length);
-const hOn=(p,k)=>{const L=needs(S.list),a=Math.min(hAt(p,k),L.length-1);return {n:a+1,need:L[a]}};
+const hAt=(p,s=S)=>Math.max(0,Math.min(s.hands.filter(h=>hDid(h.e[p])).length+(s.adj?s.adj[p]:0),needs(s.list).length));
+/* Put a player's round right by hand: change their latest hand that fits, or else keep the difference in adj. */
+function hShift(s,p,d){
+ const at=hAt(p,s)+d,a=s.adj=s.adj||s.names.map(()=>0);if(at<0||at>=needs(s.list).length)return false;
+ const h=s.hands.filter(h=>d<0?hDid(h.e[p])&&!h.e[p].out:h.e[p].done===0).pop();
+ if(a[p]*d<0||!h)a[p]+=d;else h.e[p].done=d<0?0:1;
+}
+const hOver=(s=S)=>seats(s).some(p=>hAt(p,s)>=needs(s.list).length);
+const hOn=p=>{const L=needs(S.list),a=Math.min(hAt(p),L.length-1);return {n:a+1,need:L[a]}};
 const hTag=i=>{const o=hOn(i);return `<small><strong>Round ${o.n}</strong><br>${o.need}</small>`};
 const hWinners=(s=S)=>{const t=hTotals(s),m=Math.min(...t);return seats(s).filter(i=>t[i]===m)};
 /* Games where each player hands in points at the end of a round. */
@@ -662,30 +669,35 @@ const eachOf=k=>k[0]==='n'?LEFT[k[1]][0]:k[0]==='nat'?500:k[0]==='mix'?300:VALUE
 /* ---------- Shanghai: screens ---------- */
 const roundList=(k,at)=>`<ol class="rules">${needs(k).map((t,i)=>{const w=at?seats().filter(p=>at[p]===i):[];return `<li${w.length?' style="font-weight:600"':''}>${t}${w.length?` (${w.map(nm).join(', ')})`:''}</li>`}).join('')}</ol>`;
 function hForm(E,p,cancel){
- const mine=all()&&p===mySeat(),o=hOn(p,ui.edit?ui.edit.i:undefined);
- return `<div class="box on"><small>${mine?'You '+(ui.edit?'were':'are'):nm(p)+(ui.edit?' was':' is')} on round ${o.n}</small><div style="font-size:20px">${o.need}</div></div><p class="l">Went out?</p><div class="g g2">${pick('cout',0,'No',!E.out)}${pick('cout',1,'Yes<small>Scores 0</small>',!!E.out)}</div>
- ${E.out?'':`<p class="l">Completed round ${o.n}?</p><div class="g g2">${pick('hdone',1,'Yes<small>Moves on</small>',E.done===1||E.done===undefined)}${pick('hdone',0,'No<small>Stays on it</small>',E.done===0)}</div><p class="l">How many cards were left in hand?</p>${LEFT.map(([v,h],i)=>countRow(E,'n.'+i,h,v+' points each',v)).join('')}`}
+ const mine=all()&&p===mySeat(),o=hOn(p),ed=!!ui.edit,done=E.done===1||E.done===undefined;
+ return `<p class="l">${ed?`How did ${mine?'you':nm(p)} do in this hand?`:`Round ${o.n}: <strong>${o.need}</strong>. How did ${mine?'you':nm(p)} do?`}</p>
+ <div class="g" style="grid-template-columns:minmax(0,1fr)">${pick('hres','out','Went out<small>Scores 0, next round</small>',!!E.out)}${pick('hres','done','Completed it<small>Next round</small>',!E.out&&done)}${pick('hres','stay','Didn’t complete it<small>Same round again</small>',!E.out&&E.done===0)}</div>
+ ${E.out||E.done===null?'':`<p class="l">Cards left in hand</p>${LEFT.map(([v,h],i)=>countRow(E,'n.'+i,h,v+' points each',v)).join('')}`}
  <p class="note" id="cnotes" hidden></p>
- <div class="row" style="margin-top:8px"><strong>${mine?'Your':nm(p)+'’s'} points for this round</strong><span class="n" id="ctotal" aria-live="polite">${num(hPoints(E))}</span></div>
- <div class="g ${cancel?'g2':''}" ${cancel?'':'style="grid-template-columns:minmax(0,1fr)"'}>${cancel?btn(cancel,'','Cancel'):''}${btn('csave','','Save points','main')}</div>`;
+ ${!E.out&&E.done===null?(cancel?btn(cancel,'','Cancel'):''):`<div class="row" style="margin-top:8px"><strong>${mine?'Your':nm(p)+'’s'} points for this hand</strong><span class="n" id="ctotal" aria-live="polite">${num(hPoints(E))}</span></div>
+ <div class="g ${cancel?'g2':''}" ${cancel?'':'style="grid-template-columns:minmax(0,1fr)"'}>${cancel?btn(cancel,'','Cancel'):''}${btn('csave','','Save points','main')}</div>`}`;
 }
+function hFixView(){
+ return `<h2>Which round is everyone on?</h2><div class="g names ${cols(S.names.length)}">${seats().map(i=>box(0,`<strong>${nm(i)}</strong><div class="n">${hOn(i).n}</div><small>${hOver()&&hAt(i)>=needs(S.list).length?'Finished the last round':hOn(i).need}</small>${stepper('hfix',i,nm(i),'round')}`)).join('')}</div><div class="mt">${btn('fixdone','','Done','main')}</div>`;
+}
+const fixButton=()=>canEdit()&&S.hands.length?`<div class="gap">${btn('fixopen','','Someone on the wrong round?')}</div>`:'';
 function hRoundView(){
  const r=S.hands.length,t=totals(),p=cWho(),wait=seats().filter(i=>!S.cur.e[i]);
  let h=`<div class="box on mt"><div style="font-size:20px">Hand ${r+1}</div><small>${nm(dealer())} deals</small></div>
- <div class="g names ${cols(S.names.length)} gap">${seats().map(i=>{const E=S.cur.e[i];return box(i===p,`${nm(i)}${hTag(i)}<div class="n">${num(t[i])}</div><small>${E?'This hand: '+(E.out?'went out':'+'+num(hPoints(E))+(hDid(E)?', completed':', not completed')):'Points not in yet'}</small>${canEdit()&&i!==p?btn('standin',i,E?'Change':'Enter points','link" style="text-align:center" aria-label="Points for '+nm(i)):''}`)}).join('')}</div>`;
+ <div class="g names ${cols(S.names.length)} gap">${seats().map(i=>{const E=S.cur.e[i];return box(i===p,`${nm(i)}${hTag(i)}<div class="n">${num(t[i])}</div><small>${E?'This hand: '+(E.out?'went out':'+'+num(hPoints(E))+(hDid(E)?', completed':', not completed')):'Points not in yet'}</small>${canEdit()&&i!==p?btn('standin',i,E?'Change':'Enter points','link" style="text-align:center" aria-label="Points for '+nm(i)):''}`)}).join('')}</div>${fixButton()}`;
  if(p!==null)return h+`<h2>${all()&&p===mySeat()?'When the hand is over, enter your points':nm(p)+'’s points'}</h2>${hForm(draft(p,S.cur.e[p]),p,ui.standIn!==null?'standincancel':'')}`;
  if(!wait.length)return h+(canEdit()?`<div class="mt">${btn('cfinish','','Finish hand','main')}</div>`:'');
  return h+`<h2 aria-live="polite">Waiting for points from ${wait.map(nm).join(', ')}</h2>`;
 }
 function hTable(){
  const ed=canEdit();
- return S.hands.length?`${ed?'<p class="l">Made a mistake? Tap a hand to change it</p>':''}<table class="crounds"><thead><tr><th>Hand</th>${seats().map(i=>`<th>${nm(i)}</th>`).join('')}</tr></thead><tbody>${S.hands.map((h,i)=>`<tr><td>${ed?btn('edit',i,'Hand '+(i+1),'link'):'Hand '+(i+1)}${h.by?`<small>Changed by ${esc(h.by)}</small>`:''}</td>${h.e.map((E,p)=>`<td class="${E.out?'u':''}">${num(hPoints(E))}<small>${E.out?'Out, r':'R'}ound ${hOn(p,i).n} ${hDid(E)?'done':'not done'}</small></td>`).join('')}</tr>`).reverse().join('')}</tbody></table>`:'';
+ return S.hands.length?`${ed?'<p class="l">Made a mistake? Tap a hand to change it</p>':''}<table class="crounds"><thead><tr><th>Hand</th>${seats().map(i=>`<th>${nm(i)}</th>`).join('')}</tr></thead><tbody>${S.hands.map((h,i)=>`<tr><td>${ed?btn('edit',i,'Hand '+(i+1),'link'):'Hand '+(i+1)}${h.by?`<small>Changed by ${esc(h.by)}</small>`:''}</td>${h.e.map(E=>`<td class="${E.out?'u':''}">${num(hPoints(E))}${E.out?'<small>Out</small>':hDid(E)?'':'<small>Same round again</small>'}</td>`).join('')}</tr>`).reverse().join('')}</tbody></table>`:'';
 }
 function hScoreView(){
  const t=totals(),m=Math.min(...t),n=S.hands.length,L=needs(S.list);
  return `<div class="row"><strong>${plural(n,'hand')} played</strong><small>Lowest score wins</small></div>
  <div class="g names ${cols(S.names.length)}">${t.map((x,i)=>{const lead=n>0&&x===m;return box(lead,`${nm(i)}${hTag(i)}<div class="n">${num(x)}</div><small>${[lead?(t.filter(y=>y===m).length>1?'Joint lead':'Leading'):'',i===dealer()?'Deals next':''].filter(Boolean).join(', ')||'&nbsp;'}</small>`)}).join('')}</div>
- <p class="l">The game ends when someone completes round ${L.length}</p>${hTable()}${scoreFooter(n)}`;
+ <p class="l">The game ends when someone completes round ${L.length}</p>${fixButton()}${hTable()}${scoreFooter(n)}`;
 }
 function hRulesView(){
  return `<h2>What to lay down in each round</h2>${roundList(S.list,seats().map(p=>hAt(p)))}<p class="note">A set is cards of the same number. A run is cards in order in the same suit.</p>
@@ -695,7 +707,7 @@ function hRulesView(){
 function hWinView(){
  const t=totals(),w=hWinners(),ed=canEdit();
  return `<div class="card"><h1 style="text-align:center">${w.map(nm).join(' and ')} ${w.length>1?'tie':'wins'} with ${num(t[w[0]])}</h1><div class="g names ${cols(t.length)}">${t.map((x,i)=>box(w.includes(i),`${nm(i)}<div class="n">${num(x)}</div><small>${plural(S.wins[i]+(w.includes(i)?1:0),'game')} won</small>`)).join('')}</div>
- ${ed?`<div class="mt">${btn('again','','Play again','main')}</div><div class="gap">${btn('undohand','','Undo last hand')}</div>`:''}${hTable()}${delButton()}</div>`;
+ ${ed?`<div class="mt">${btn('again','','Play again','main')}</div><div class="gap">${btn('undohand','','Undo last hand')}</div>${fixButton()}`:''}${hTable()}${delButton()}</div>`;
 }
 
 /* ---------- Hearts: rules and scoring ---------- */
@@ -826,7 +838,8 @@ const act={
  change:v=>{ui.change=+v},cancelchange:()=>{ui.change=null},
  rebid:v=>{const p=ui.change;ui.change=null;return change(s=>{const i=s.cur.bids.map(b=>b.p).lastIndexOf(p);if(i<0)return false;rebid(s,i,v)})},
  standin:v=>{ui.standIn=+v},standincancel:()=>{ui.standIn=ui.entry=null},
- cout:v=>{ui.entry.E.out=+v},hdone:v=>{ui.entry.E.done=+v},cred:v=>{ui.entry.E.red=+v},
+ cout:v=>{ui.entry.E.out=+v},hres:v=>{const E=ui.entry.E;E.out=v==='out'?1:0;E.done=v==='stay'?0:1},
+ fixopen:()=>{ui.fix=true},fixdone:()=>{ui.fix=false},hfix:v=>{const [p,d]=v.split(',').map(Number);return change(s=>hShift(s,p,d))},cred:v=>{ui.entry.E.red=+v},
  cstep:v=>{const [k,d]=v.split(','),key=k.split('.'),E=ui.entry.E;setField(E,key,field(E,key)+ +d)},
  hver:v=>{const u=ui.setup;u.v=v;u.target=VERSIONS[v].start;u.count=v==='maria'?3:4;if(u.first>=u.count)u.first=0},hmoon:v=>{ui.setup.moon=v},hjack:v=>{ui.setup.jack=+v},
  hwho:v=>{const [k,p]=v.split(',');ui.entry.e.forEach((E,i)=>{E[k]=i===+p?1:0})},
@@ -838,7 +851,7 @@ const act={
  cedit:v=>{ui.edit.p=+v;ui.entry=null},
  csave:async()=>{
   const {p,E}=ui.entry,ed=ui.edit,n=S.hands.length;
-  if(isH()){if(E.out)E.done=1;else if(E.done===null){say('First choose whether round '+hOn(p,ed?ed.i:undefined).n+' was completed.');return}}
+  if(isH()){if(E.out)E.done=1;else if(E.done===null){return}}
   if(E.out)E[isH()?'n':'left']=[0,0,0,0];
   const ok=await change(s=>{
    if(!ed&&s.hands.length!==n)return false;
@@ -884,7 +897,7 @@ const act={
   if(!await goOnline())return;
   if(dirty)await push();if(dirty||pushing)return say('Still saving. Try again in a moment.');
   if(await change(s=>{s.mode=v;s.keeper=v==='one'?me:null;s.cur.claim=null},0,true)){ui.standIn=null;ui.watch=false;ui.invite=v==='all';ui.tab='score';render()}},
- again:()=>change(s=>{if(isH(s)){if(!hOver(s))return false;hWinners(s).forEach(i=>s.wins[i]++)}else if(isW(s)){if(!wOver(s))return false;wWinners(s).forEach(i=>s.wins[i]++)}else{const w=winner(s);if(w<0)return false;s.wins[w]++}s.first=dealer(s);s.hands=[];s.cur=newHand(s)}).then(ok=>{if(ok){ui.tab='bid';render()}}),
+ again:()=>change(s=>{if(isH(s)){if(!hOver(s))return false;hWinners(s).forEach(i=>s.wins[i]++)}else if(isW(s)){if(!wOver(s))return false;wWinners(s).forEach(i=>s.wins[i]++)}else{const w=winner(s);if(w<0)return false;s.wins[w]++}s.first=dealer(s);s.hands=[];delete s.adj;s.cur=newHand(s)}).then(ok=>{if(ok){ui.tab='bid';render()}}),
  newgame:()=>{if(!confirm('Start again from 0 with the same players? This clears the scores and games won.'))return;return change(s=>{s.first=dealer(s);s.hands=[];s.wins=s.names.map(()=>0);s.cur=newHand(s)}).then(ok=>{if(ok){ui.tab='bid';render()}})}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;say('');act[b.dataset.a](b.dataset.v);render()});
