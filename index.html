@@ -463,8 +463,8 @@ function wRebid(s,i,b){
  if(s.cur.bids.length===n&&s.cur.bids[n-1].b===barred(s,n-1))s.cur.bids.pop();
  wSettle(s);
 }
-/* On the scorer's device each count starts at the player's call. */
-const won=(p,s=S)=>s.cur.tricks[p]===null&&s.mode==='one'?called(p,s):s.cur.tricks[p];
+/* On the scorer's device each count starts at 0. */
+const won=(p,s=S)=>s.cur.tricks[p]===null&&s.mode==='one'?0:s.cur.tricks[p];
 const wDone=s=>s.cur.call&&seats(s).every(p=>won(p,s)!==null)&&sum(seats(s).map(p=>won(p,s)))===cards(s);
 function wFinish(s){s.hands.push({call:1,bids:seats(s).map(p=>called(p,s)),tricks:seats(s).map(p=>won(p,s))});s.cur=newHand(s)}
 function wReopen(s,h){const n=s.names.length,e=eldest(s);s.cur={bids:seats(s).map(k=>({p:(e+k)%n,b:h.bids[(e+k)%n]})),call:1,tricks:[...h.tricks]}}
@@ -520,13 +520,13 @@ function wPlayView(){
  if(ui.change!==null)return h+wCalls()+wChange();
  if(ui.skip)return h+wCalls()+`<div class="mt">${btn('skipcancel','','Done','main')}</div>`;
  const n=S.names.length,c=cards(),me1=mySeat(),got=seats().map(p=>won(p)),t=sum(got.map(x=>x||0)),full=got.every(x=>x!==null),k=keeper();
- h+=`<p class="l">${k?'Tricks won. Each starts at the player’s call, so just change who missed':'Tricks won'}</p><div class="g names ${cols(n)}">${seats().map(j=>{
+ h+=`<p class="l">${k?'When the round is over, enter the tricks each player won':'Tricks won'}</p><div class="g names ${cols(n)}">${seats().map(j=>{
   const p=(eldest()+j)%n,w=k||all()?got[p]:S.cur.tricks[p];
-  return box(w!==null&&w===called(p),`${nm(p)}<small>Called ${called(p)}</small><div class="n">${w===null?'–':w}</div>${k?stepper('wtrick',p,nm(p),'trick'):all()&&canEdit()&&p!==me1?btn('standin',p,w===null?'Enter':'Change','link" style="text-align:center" aria-label="Tricks for '+nm(p)):''}`)}).join('')}</div>`;
+  return box(w!==null&&w===called(p)&&(S.cur.tricks[p]!==null||t===c),`${nm(p)}<small>Called ${called(p)}</small><div class="n">${w===null?'–':w}</div>${k?stepper('wtrick',p,nm(p),'trick'):all()&&canEdit()&&p!==me1?btn('standin',p,w===null?'Enter':'Change','link" style="text-align:center" aria-label="Tricks for '+nm(p)):''}`)}).join('')}</div>`;
  const who1=all()&&canEdit()?(ui.standIn!==null?ui.standIn:me1):null;
  if(who1!==null)h+=`<h2>${who1===me1?'When the round is over, how many tricks did you win?':`How many tricks did ${nm(who1)} win?`}</h2>${upTo(c,v=>pick('wown',who1+','+v,v,S.cur.tricks[who1]===v))}${who1!==me1?`<div class="gap">${btn('standincancel','','Cancel')}</div>`:''}`;
  const ok=full&&t===c;
- if(k||all()&&full)h+=`<p class="l" aria-live="polite">${ok?`That’s all ${c} tricks`:`<span class="d">That adds up to ${plural(t,'trick')}, but there are ${c} in this round</span>`}</p>`;
+ if(k||all()&&full)h+=`<p class="l" aria-live="polite">${ok?`That’s all ${c} tricks`:k&&t<c?`${t} of ${c} tricks entered`:`<span class="d">That adds up to ${plural(t,'trick')}, but there are ${c} in this round</span>`}</p>`;
  if(canEdit()&&(k||ok))h+=ok?btn('wfinish','','Finish round','main'):`<button type="button" disabled>Finish round</button>`;
  if(canEdit())h+=btn('wcalls','','Change a call','link');
  return h;
